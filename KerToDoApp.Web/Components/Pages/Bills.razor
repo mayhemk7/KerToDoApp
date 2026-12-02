@@ -1,0 +1,1116 @@
+@page "/bills"
+@rendermode InteractiveServer
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+
+<PageTitle>Bills</PageTitle>
+
+<div class="bills-page">
+    <h1>My Calendar</h1>
+
+    <div class="calendar-actions">
+        <button class="add-bill-button"
+                type="button"
+                @onclick="OpenAddBillForm">
+            + Add bill
+        </button>
+    </div>
+
+    @if (showAddBillForm)
+    {
+        <form class="add-bill-form"
+              @onsubmit="AddBill"
+              @onsubmit:preventDefault>
+            <div class="bill-form-field">
+                <label for="bill-name">Bill name</label>
+                <input id="bill-name"
+                       @bind="newBillName"
+                       placeholder="For example, Rent"
+                       required />
+            </div>
+
+            <div class="bill-form-field">
+                <label for="bill-date">Due date</label>
+                <input id="bill-date"
+                       type="date"
+                       @bind="newBillDate"
+                       required />
+            </div>
+
+            <div class="bill-form-field">
+                <label for="bill-time">Due time</label>
+                <input id="bill-time"
+                       type="time"
+                       @bind="newBillTime"
+                       required />
+            </div>
+
+            <div class="bill-form-actions">
+                <button class="submit-bill-button" type="submit">
+                    Add bill
+                </button>
+
+                <button class="cancel-bill-button"
+                        type="button"
+                        @onclick="CancelAddBill">
+                    Cancel
+                </button>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(addBillError))
+            {
+                <p class="form-error">@addBillError</p>
+            }
+        </form>
+    }
+
+    <div class="calendar-layout">
+        <aside class="upcoming-panel">
+            <h2>Upcoming due dates</h2>
+
+            @if (!UpcomingBills.Any())
+            {
+                <p class="empty-message">No upcoming bills.</p>
+            }
+            else
+            {
+                @foreach (var bill in UpcomingBills)
+                {
+                    <div class="upcoming-bill">
+                        @if (editingBillId == bill.Id)
+                        {
+                            <div class="edit-bill-fields">
+                                <input class="bill-edit-input"
+                                       @bind="editingBillName"
+                                       aria-label="Edit bill name" />
+
+                                <input class="bill-edit-input"
+                                       type="date"
+                                       @bind="editingBillDate"
+                                       aria-label="Edit bill date" />
+
+                                <input class="bill-edit-input"
+                                       type="time"
+                                       @bind="editingBillTime"
+                                       aria-label="Edit bill time" />
+
+                                <div class="bill-actions">
+                                    <button class="bill-action save-bill-action"
+                                            type="button"
+                                            @onclick="() => SaveBill(bill.Id)">
+                                        Save
+                                    </button>
+
+                                    <button class="bill-action cancel-bill-action"
+                                            type="button"
+                                            @onclick="CancelEditBill">
+                                        Cancel
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <button class="bill-select-button"
+                                    type="button"
+                                    @onclick="() => SelectDate(bill.DueDate)">
+                                <span class="bill-dot"
+                                      style="background-color: @bill.Color"></span>
+
+                                <span>
+                                    <strong>@bill.Name</strong>
+                                    <small>
+                                        Due @bill.DueDate.ToString("MMM d, yyyy h:mm tt")
+                                    </small>
+                                </span>
+                            </button>
+
+                            <div class="bill-actions">
+                                <button class="bill-action edit-bill-action"
+                                        type="button"
+                                        @onclick="() => BeginEditBill(bill)">
+                                    Edit
+                                </button>
+
+                                <button class="bill-action delete-bill-action"
+                                        type="button"
+                                        @onclick="() => DeleteBill(bill.Id)">
+                                    Delete
+                                </button>
+
+                                <button class="bill-action archive-bill-action"
+                                        type="button"
+                                        @onclick="() => ArchiveBill(bill.Id)">
+                                    Archive
+                                </button>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+
+            @if (archivedBillItems.Count > 0)
+            {
+                <button class="archive-toggle"
+                        type="button"
+                        @onclick="() => showArchivedBills = !showArchivedBills">
+                    @(showArchivedBills ? "Hide archived bills" : "View archived bills")
+                    (@archivedBillItems.Count)
+                </button>
+            }
+
+            @if (showArchivedBills)
+            {
+                <section class="archived-bills">
+                    <h3>Archived bills</h3>
+
+                    @foreach (var bill in archivedBillItems)
+                    {
+                        <div class="archived-bill">
+                            <span class="bill-dot"
+                                  style="background-color: @bill.Color"></span>
+
+                            <span class="archived-bill-name">
+                                <strong>@bill.Name</strong>
+                                <small>
+                                    Due @bill.DueDate.ToString("MMM d, yyyy h:mm tt")
+                                </small>
+                            </span>
+
+                            <button class="bill-action restore-bill-action"
+                                    type="button"
+                                    @onclick="() => RestoreBill(bill.Id)">
+                                Restore
+                            </button>
+
+                            <button class="bill-action delete-bill-action"
+                                    type="button"
+                                    @onclick="() => DeleteArchivedBill(bill.Id)">
+                                Delete
+                            </button>
+                        </div>
+                    }
+                </section>
+            }
+        </aside>
+
+        <main class="calendar-panel">
+            <div class="calendar-header">
+                <button class="calendar-navigation"
+                        type="button"
+                        aria-label="Previous month"
+                        @onclick="() => ChangeMonth(-1)">
+                    ‹
+                </button>
+
+                <h2>@VisibleMonth.ToString("MMMM yyyy")</h2>
+
+                <button class="calendar-navigation"
+                        type="button"
+                        aria-label="Next month"
+                        @onclick="() => ChangeMonth(1)">
+                    ›
+                </button>
+
+                <button class="today-button"
+                        type="button"
+                        @onclick="GoToToday">
+                    Today
+                </button>
+            </div>
+
+            <div class="calendar-grid calendar-weekdays">
+                @foreach (var dayName in DayNames)
+                {
+                    <div>@dayName</div>
+                }
+            </div>
+
+            <div class="calendar-grid calendar-days">
+                @foreach (var day in CalendarDays)
+                {
+                    var dayBills = GetBillsForDate(day);
+                    var isCurrentMonth = day.Month == VisibleMonth.Month &&
+                    day.Year == VisibleMonth.Year;
+                    var isSelected = day.Date == SelectedDate.Date;
+                    var isToday = day.Date == DateTime.Today;
+
+                    <button class="@GetDayCssClass(isCurrentMonth, isSelected, isToday)"
+                            type="button"
+                            disabled="@(!isCurrentMonth)"
+                            @onclick="() => SelectDate(day)">
+                        <span class="day-number">@day.Day</span>
+
+                        @foreach (var bill in dayBills)
+                        {
+                            <span class="calendar-bill">
+                                <span class="bill-dot"
+                                      style="background-color: @bill.Color"></span>
+                                @bill.Name
+                            </span>
+                        }
+                    </button>
+                }
+            </div>
+
+            <section class="selected-day-panel">
+                <h2>@SelectedDate.ToString("dddd, MMMM d")</h2>
+
+                @if (!SelectedDayBills.Any())
+                {
+                    <p class="empty-message">Nothing is due on this day.</p>
+                }
+                else
+                {
+                    @foreach (var bill in SelectedDayBills)
+                    {
+                        <div class="selected-bill">
+                            <span class="bill-dot"
+                                  style="background-color: @bill.Color"></span>
+
+                            <span>
+                                <strong>@bill.Name</strong>
+                                <small>Due @bill.DueDate.ToString("h:mm tt")</small>
+                            </span>
+                        </div>
+                    }
+                }
+            </section>
+        </main>
+    </div>
+</div>
+
+<style>
+    .bill-select-button {
+        display: flex;
+        flex: 1;
+        align-items: flex-start;
+        gap: 0.8rem;
+        border: 0;
+        background: transparent;
+        color: #141c2d;
+        cursor: pointer;
+        text-align: left;
+    }
+
+        .bill-select-button:hover {
+            color: #1473dc;
+        }
+
+    .bill-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.45rem;
+    }
+
+    .bill-action {
+        border: 0;
+        background: transparent;
+        cursor: pointer;
+        font-size: 0.85rem;
+        font-weight: 600;
+    }
+
+        .bill-action:hover {
+            text-decoration: underline;
+        }
+
+    .edit-bill-action,
+    .save-bill-action,
+    .restore-bill-action {
+        color: #1473dc;
+    }
+
+    .delete-bill-action {
+        color: #d94343;
+    }
+
+    .archive-bill-action,
+    .cancel-bill-action {
+        color: #707a84;
+    }
+
+    .edit-bill-fields {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 0.6rem;
+        width: 100%;
+    }
+
+    .bill-edit-input {
+        min-width: 0;
+        padding: 0.5rem;
+        border: 1px solid #aeb9c7;
+        border-radius: 0.35rem;
+        font: inherit;
+    }
+
+    .archive-toggle {
+        display: block;
+        margin: 1rem 0 0 auto;
+        border: 0;
+        background: transparent;
+        color: #1473dc;
+        cursor: pointer;
+        font-weight: 600;
+    }
+
+        .archive-toggle:hover {
+            text-decoration: underline;
+        }
+
+    .archived-bills {
+        margin-top: 1rem;
+        padding-top: 1rem;
+        border-top: 1px solid #d5dde8;
+    }
+
+        .archived-bills h3 {
+            margin: 0 0 0.75rem;
+            font-size: 1.15rem;
+        }
+
+    .archived-bill {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 0.6rem;
+        padding: 0.75rem;
+        border: 1px solid #d5dde8;
+        border-radius: 0.45rem;
+    }
+
+    .archived-bill-name {
+        flex: 1;
+    }
+
+        .archived-bill-name strong,
+        .archived-bill-name small {
+            display: block;
+        }
+
+        .archived-bill-name small {
+            margin-top: 0.2rem;
+            color: #596575;
+        }
+
+    @@media (max-width: 700px) {
+        .edit-bill-fields {
+            grid-template-columns: 1fr;
+        }
+
+        .bill-actions {
+            justify-content: flex-start;
+        }
+    }
+
+    .bills-page {
+        max-width: 74rem;
+        margin: 0 auto;
+        padding: 1.5rem 1rem 3rem;
+        color: #141c2d;
+    }
+
+    .bills-page > h1 {
+        margin: 0 0 1.5rem;
+        font-size: clamp(2.5rem, 5vw, 3.75rem);
+        font-weight: 700;
+    }
+
+    .calendar-layout {
+        display: grid;
+        grid-template-columns: minmax(15rem, 0.8fr) minmax(0, 2fr);
+        gap: 1rem;
+    }
+
+    .upcoming-panel,
+    .calendar-panel {
+        border: 1px solid #d5dde8;
+        border-radius: 0.6rem;
+        background: #fff;
+        box-shadow: 0 0.25rem 0.75rem rgba(23, 35, 48, 0.08);
+    }
+
+    .upcoming-panel {
+        padding: 1rem;
+    }
+
+    .upcoming-panel h2,
+    .selected-day-panel h2 {
+        margin: 0 0 1rem;
+        font-size: 1.45rem;
+    }
+
+    .upcoming-bill,
+    .selected-bill {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.8rem;
+        width: 100%;
+        margin-bottom: 0.8rem;
+        padding: 0.9rem;
+        border: 1px solid #d5dde8;
+        border-radius: 0.55rem;
+        background: #fff;
+        color: #141c2d;
+        text-align: left;
+    }
+
+    .upcoming-bill {
+        cursor: pointer;
+    }
+
+    .upcoming-bill:hover {
+        border-color: #1473dc;
+        background: #f5f9ff;
+    }
+
+    .upcoming-bill strong,
+    .selected-bill strong {
+        display: block;
+        font-size: 1rem;
+    }
+
+    .upcoming-bill small,
+    .selected-bill small {
+        display: block;
+        margin-top: 0.2rem;
+        color: #596575;
+    }
+
+    .bill-dot {
+        display: inline-block;
+        flex: 0 0 auto;
+        width: 0.75rem;
+        height: 0.75rem;
+        margin-top: 0.25rem;
+        border-radius: 50%;
+    }
+
+    .calendar-panel {
+        padding: 1rem;
+    }
+
+    .calendar-header {
+        display: grid;
+        grid-template-columns: auto 1fr auto auto;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+    }
+
+    .calendar-header h2 {
+        margin: 0;
+        text-align: center;
+        font-size: 1.65rem;
+    }
+
+    .calendar-navigation,
+    .today-button {
+        border: 1px solid #aeb9c7;
+        border-radius: 0.45rem;
+        background: #fff;
+        color: #141c2d;
+        cursor: pointer;
+        font-size: 1.7rem;
+        line-height: 1;
+    }
+
+    .calendar-navigation {
+        width: 2.5rem;
+        height: 2.5rem;
+    }
+
+    .calendar-navigation:hover,
+    .today-button:hover {
+        border-color: #1473dc;
+        color: #1473dc;
+    }
+
+    .today-button {
+        padding: 0.55rem 1rem;
+        color: #1473dc;
+        font-size: 1rem;
+        font-weight: 600;
+    }
+
+    .calendar-grid {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+
+    .calendar-weekdays {
+        border: 1px solid #d5dde8;
+        border-bottom: 0;
+        background: #eef3f8;
+        font-weight: 600;
+        text-align: center;
+    }
+
+    .calendar-weekdays div {
+        padding: 0.65rem 0.25rem;
+    }
+
+    .calendar-days {
+        border-left: 1px solid #d5dde8;
+    }
+
+    .calendar-days button {
+        min-height: 6rem;
+        overflow: hidden;
+        padding: 0.45rem;
+        border: 0;
+        border-right: 1px solid #d5dde8;
+        border-bottom: 1px solid #d5dde8;
+        background: #fff;
+        color: #141c2d;
+        cursor: pointer;
+        text-align: left;
+        vertical-align: top;
+    }
+
+    .calendar-days button:hover:not(:disabled),
+    .calendar-days button.selected-day {
+        outline: 2px solid #1473dc;
+        outline-offset: -2px;
+        background: #edf5ff;
+    }
+
+    .calendar-days button.today-day .day-number {
+        color: #1473dc;
+        font-weight: 700;
+    }
+
+    .calendar-days button:disabled {
+        background: #f8fafc;
+        color: #c1c9d2;
+        cursor: default;
+    }
+
+    .day-number {
+        display: block;
+        margin-bottom: 0.3rem;
+        font-weight: 600;
+    }
+
+    .calendar-bill {
+        display: block;
+        overflow: hidden;
+        margin-top: 0.2rem;
+        padding: 0.2rem 0.3rem;
+        border-radius: 0.25rem;
+        background: #e8f1ff;
+        font-size: 0.72rem;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .calendar-bill .bill-dot {
+        width: 0.5rem;
+        height: 0.5rem;
+        margin: 0 0.2rem 0 0;
+    }
+
+    .selected-day-panel {
+        margin-top: 1rem;
+        padding: 1rem;
+        border: 1px solid #d5dde8;
+        border-radius: 0.55rem;
+        background: #eef5ff;
+    }
+
+    .selected-bill {
+        margin-bottom: 0;
+        background: #fff;
+    }
+
+    .empty-message {
+        color: #596575;
+    }
+
+    .calendar-actions {
+        display: flex;
+        justify-content: flex-end;
+        margin-bottom: 1rem;
+    }
+
+    .add-bill-button,
+    .submit-bill-button {
+        border: 0;
+        border-radius: 0.45rem;
+        color: #fff;
+        background: #1473dc;
+        cursor: pointer;
+        font-weight: 600;
+    }
+
+    .add-bill-button {
+        padding: 0.65rem 1rem;
+    }
+
+    .add-bill-button:hover,
+    .submit-bill-button:hover {
+        background: #0d5fb9;
+    }
+
+    .add-bill-form {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1rem;
+        margin-bottom: 1rem;
+        padding: 1rem;
+        border: 1px solid #b9d1ed;
+        border-radius: 0.55rem;
+        background: #f2f7ff;
+    }
+
+    .bill-form-field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+    }
+
+    .bill-form-field label {
+        color: #273449;
+        font-size: 0.9rem;
+        font-weight: 600;
+    }
+
+    .bill-form-field input {
+        min-width: 0;
+        padding: 0.6rem;
+        border: 1px solid #aeb9c7;
+        border-radius: 0.35rem;
+        font: inherit;
+    }
+
+    .bill-form-actions {
+        display: flex;
+        align-items: end;
+        gap: 0.6rem;
+    }
+
+    .submit-bill-button,
+    .cancel-bill-button {
+        min-height: 2.6rem;
+        padding: 0.55rem 1rem;
+    }
+
+    .cancel-bill-button {
+        border: 1px solid #aeb9c7;
+        border-radius: 0.45rem;
+        background: #fff;
+        color: #273449;
+        cursor: pointer;
+    }
+
+    .form-error {
+        grid-column: 1 / -1;
+        margin: 0;
+        color: #c62828;
+    }
+
+    @@media (max-width: 800px) {
+        .calendar-layout {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    @@media (max-width: 550px) {
+        .calendar-header {
+            grid-template-columns: auto 1fr auto;
+        }
+
+        .calendar-header h2 {
+            font-size: 1.2rem;
+        }
+
+        .today-button {
+            grid-column: 1 / -1;
+            justify-self: center;
+        }
+
+        .calendar-days button {
+            min-height: 4.5rem;
+        }
+
+        .calendar-bill {
+            font-size: 0;
+        }
+
+        .calendar-bill .bill-dot {
+            width: 0.65rem;
+            height: 0.65rem;
+        }
+    }
+
+    @@media (max-width: 700px) {
+        .add-bill-form {
+            grid-template-columns: 1fr;
+        }
+
+        .bill-form-actions {
+            align-items: stretch;
+        }
+    }
+</style>
+
+@code {
+
+    //browser persistence constant and state class
+    private const string BillsStorageKey = "ker-todo-app-bills";
+
+    private sealed class BillsState
+    {
+        public List<Bill> ActiveBills { get; set; } = new();
+
+        public List<Bill> ArchivedBills { get; set; } = new();
+    }
+    //end of browswer persistence constant and state class
+
+    private static readonly string[] DayNames =
+    [
+        "Sun",
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat"
+    ];
+
+    private DateTime VisibleMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private DateTime SelectedDate = DateTime.Today;
+
+    //Added for the Add Bill form
+    private bool showAddBillForm;
+    private string newBillName = string.Empty;
+    private DateTime newBillDate = DateTime.Today;
+    private TimeOnly newBillTime = new(23, 59);
+    private string addBillError = string.Empty;
+    private int nextBillColorIndex;
+    private bool billsLoaded;
+
+    private static readonly string[] BillColors =
+    [
+    "#22a447",
+    "#1473dc",
+    "#f28a2e",
+    "#8e44ad",
+    "#d94343"
+    ];
+    //end of add bill form
+
+	//Added method for the Add Bill form
+    private void OpenAddBillForm()
+    {
+        newBillName = string.Empty;
+        newBillDate = DateTime.Today;
+        newBillTime = new TimeOnly(23, 59);
+        addBillError = string.Empty;
+        showAddBillForm = true;
+    }
+
+    private void CancelAddBill()
+    {
+        showAddBillForm = false;
+        addBillError = string.Empty;
+    }
+
+    private async Task AddBill()
+    {
+        var billName = newBillName.Trim();
+
+        if (string.IsNullOrWhiteSpace(billName))
+        {
+            addBillError = "Enter a bill name.";
+            return;
+        }
+
+        var dueDate = newBillDate.Date.Add(newBillTime.ToTimeSpan());
+        var color = BillColors[nextBillColorIndex % BillColors.Length];
+        
+        nextBillColorIndex++;
+
+        billItems.Add(new Bill(
+            billName,
+            dueDate,
+            $"Due at {dueDate:h:mm tt}",
+            color));
+
+        SelectDate(dueDate);
+        showAddBillForm = false;
+        addBillError = string.Empty;
+
+        await SaveBillsAsync();
+    }
+    //end of method add bill form
+
+    //Added Fields for editing bill form
+    private Guid? editingBillId;
+    private string editingBillName = string.Empty;
+    private DateTime editingBillDate = DateTime.Today;
+    private TimeOnly editingBillTime = new(23, 59);
+    private bool showArchivedBills;
+
+    private readonly List<Bill> archivedBillItems = new();
+    //end of fields editing bill form
+
+    //Added method for editing bill form
+    private void BeginEditBill(Bill bill)
+    {
+        editingBillId = bill.Id;
+        editingBillName = bill.Name;
+        editingBillDate = bill.DueDate.Date;
+        editingBillTime = TimeOnly.FromDateTime(bill.DueDate);
+    }
+
+    private async Task SaveBill(Guid billId)
+    {
+        var bill = billItems.FirstOrDefault(item => item.Id == billId);
+
+        if (bill is null || string.IsNullOrWhiteSpace(editingBillName))
+        {
+            return;
+        }
+
+        bill.Name = editingBillName.Trim();
+        bill.DueDate = editingBillDate.Date.Add(editingBillTime.ToTimeSpan());
+        bill.DueTime = $"Due at {bill.DueDate:h:mm tt}";
+
+        CancelEditBill();
+        SelectDate(bill.DueDate);
+
+        await SaveBillsAsync();
+    }
+
+    private void CancelEditBill()
+    {
+        editingBillId = null;
+        editingBillName = string.Empty;
+    }
+
+    private async Task DeleteBill(Guid billId)
+    {
+        billItems.RemoveAll(bill => bill.Id == billId);
+
+        if (editingBillId == billId)
+        {
+            CancelEditBill();
+        }
+
+        await SaveBillsAsync();
+    }
+
+    private async Task ArchiveBill(Guid billId)
+    {
+        var bill = billItems.FirstOrDefault(item => item.Id == billId);
+
+        if (bill is null)
+        {
+            return;
+        }
+
+        billItems.Remove(bill);
+        archivedBillItems.Add(bill);
+
+        if (editingBillId == billId)
+        {
+            CancelEditBill();
+        }
+
+        await SaveBillsAsync();
+    }
+
+    private async Task RestoreBill(Guid billId)
+    {
+        var bill = archivedBillItems.FirstOrDefault(item => item.Id == billId);
+
+        if (bill is null)
+        {
+            return;
+        }
+
+        archivedBillItems.Remove(bill);
+        billItems.Add(bill);
+
+        await SaveBillsAsync();
+    }
+
+    private async Task DeleteArchivedBill(Guid billId)
+    {
+        archivedBillItems.RemoveAll(bill => bill.Id == billId);
+
+        await SaveBillsAsync();
+    }
+    //end of methods editing bill form
+
+    private readonly List<Bill> billItems = new();
+
+    private IEnumerable<Bill> UpcomingBills =>
+        billItems
+            .Where(bill => bill.DueDate.Date >= DateTime.Today)
+            .OrderBy(bill => bill.DueDate);
+
+    private IEnumerable<Bill> SelectedDayBills =>
+        GetBillsForDate(SelectedDate);
+
+    private IEnumerable<DateTime> CalendarDays
+    {
+        get
+        {
+            var firstDay = new DateTime(
+                VisibleMonth.Year,
+                VisibleMonth.Month,
+                1);
+
+            var startOffset = (int)firstDay.DayOfWeek;
+
+            return Enumerable.Range(0, 42)
+                .Select(day => firstDay.AddDays(day - startOffset));
+        }
+    }
+
+    private IEnumerable<Bill> GetBillsForDate(DateTime date)
+    {
+        return billItems.Where(bill => bill.DueDate.Date == date.Date);
+    }
+
+    private void SelectDate(DateTime date)
+    {
+        SelectedDate = date.Date;
+        VisibleMonth = new DateTime(date.Year, date.Month, 1);
+    }
+
+    private void ChangeMonth(int monthOffset)
+    {
+        VisibleMonth = VisibleMonth.AddMonths(monthOffset);
+        SelectedDate = VisibleMonth;
+    }
+
+    private void GoToToday()
+    {
+        SelectedDate = DateTime.Today;
+        VisibleMonth = new DateTime(
+            DateTime.Today.Year,
+            DateTime.Today.Month,
+            1);
+    }
+
+    private string GetDayCssClass(
+        bool isCurrentMonth,
+        bool isSelected,
+        bool isToday)
+    {
+        var classes = new List<string>();
+
+        if (isSelected)
+        {
+            classes.Add("selected-day");
+        }
+
+        if (isToday)
+        {
+            classes.Add("today-day");
+        }
+
+        if (!isCurrentMonth)
+        {
+            classes.Add("other-month-day");
+        }
+
+        return string.Join(" ", classes);
+    }
+
+    //makes Bill json compatible
+    private sealed class Bill
+    {
+        public Bill()
+        {
+        }
+
+        public Bill(
+            string name,
+            DateTime dueDate,
+            string dueTime,
+            string color)
+        {
+            Id = Guid.NewGuid();
+            Name = name;
+            DueDate = dueDate;
+            DueTime = dueTime;
+            Color = color;
+        }
+
+        public Guid Id { get; set; }
+
+        public string Name { get; set; } = string.Empty;
+
+        public DateTime DueDate { get; set; }
+
+        public string DueTime { get; set; } = string.Empty;
+
+        public string Color { get; set; } = string.Empty;
+    }
+
+    //lifecycle method
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || billsLoaded)
+        {
+            return;
+        }
+
+        billsLoaded = true;
+
+        var savedJson = await JS.InvokeAsync<string?>(
+            "localStorage.getItem",
+            BillsStorageKey);
+
+        if (string.IsNullOrWhiteSpace(savedJson))
+        {
+            billItems.AddRange(
+            [
+                new Bill("Rent", DateTime.Today.AddDays(1), "Due at 11:59 PM", "#22a447"),
+            new Bill("Internet", DateTime.Today.AddDays(6), "Due at 11:59 PM", "#1473dc"),
+            new Bill("Electricity", DateTime.Today.AddDays(13), "Due at 11:59 PM", "#f28a2e")
+            ]);
+
+            await SaveBillsAsync();
+        }
+        else
+        {
+            var savedState = System.Text.Json.JsonSerializer.Deserialize<BillsState>(
+                savedJson);
+
+            if (savedState is not null)
+            {
+                billItems.AddRange(savedState.ActiveBills);
+                archivedBillItems.AddRange(savedState.ArchivedBills);
+            }
+        }
+
+        StateHasChanged();
+    }
+    //end of lifecycle method
+    //persistence method
+    private async Task SaveBillsAsync()
+    {
+        var state = new BillsState
+        {
+            ActiveBills = billItems,
+            ArchivedBills = archivedBillItems
+        };
+
+        var json = System.Text.Json.JsonSerializer.Serialize(state);
+
+        await JS.InvokeVoidAsync(
+            "localStorage.setItem",
+            BillsStorageKey,
+            json);
+    }
+    //end of persistence method
+}
+
