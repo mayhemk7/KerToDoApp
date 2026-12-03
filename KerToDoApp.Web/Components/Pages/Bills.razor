@@ -45,6 +45,17 @@
                        required />
             </div>
 
+            <!-- adds choice to add color dot to bill -->
+            <div class="bill-form-field">
+                <label for="bill-color">Bill color</label>
+                <input id="bill-color"
+                       class="bill-color-input"
+                       type="color"
+                       @bind="newBillColor"
+                       title="Choose a bill color" />
+            </div>
+            <!-- end of add color dot to bill -->
+
             <div class="bill-form-actions">
                 <button class="submit-bill-button" type="submit">
                     Add bill
@@ -92,6 +103,12 @@
                                            type="time"
                                            @bind="editingBillTime"
                                            aria-label="Edit past due bill time" />
+
+                                    <input class="bill-edit-input bill-color-input"
+                                           type="color"
+                                           @bind="editingBillColor"
+                                           aria-label="Edit bill color"
+                                           title="Choose a bill color" />
 
                                     <div class="bill-actions">
                                         <button class="bill-action save-bill-action"
@@ -248,27 +265,74 @@
                     @foreach (var bill in archivedBillItems)
                     {
                         <div class="archived-bill">
-                            <span class="bill-dot"
-                                  style="background-color: @bill.Color"></span>
+                            @if (editingBillId == bill.Id)
+                            {
+                                <div class="edit-bill-fields">
+                                    <input class="bill-edit-input"
+                                           @bind="editingBillName"
+                                           aria-label="Edit archived bill name" />
 
-                            <span class="archived-bill-name">
-                                <strong>@bill.Name</strong>
-                                <small>
-                                    Due @bill.DueDate.ToString("MMM d, yyyy h:mm tt")
-                                </small>
-                            </span>
+                                    <input class="bill-edit-input"
+                                           type="date"
+                                           @bind="editingBillDate"
+                                           aria-label="Edit archived bill date" />
 
-                            <button class="bill-action restore-bill-action"
-                                    type="button"
-                                    @onclick="() => RestoreBill(bill.Id)">
-                                Restore
-                            </button>
+                                    <input class="bill-edit-input"
+                                           type="time"
+                                           @bind="editingBillTime"
+                                           aria-label="Edit archived bill time" />
 
-                            <button class="bill-action delete-bill-action"
-                                    type="button"
-                                    @onclick="() => DeleteArchivedBill(bill.Id)">
-                                Delete
-                            </button>
+                                    <input class="bill-edit-input bill-color-input"
+                                           type="color"
+                                           @bind="editingBillColor"
+                                           aria-label="Edit archived bill color"
+                                           title="Choose an archived bill color" />
+
+                                    <div class="bill-actions">
+                                        <button class="bill-action save-bill-action"
+                                                type="button"
+                                                @onclick="() => SaveBill(bill.Id)">
+                                            Save
+                                        </button>
+
+                                        <button class="bill-action cancel-bill-action"
+                                                type="button"
+                                                @onclick="CancelEditBill">
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <span class="bill-dot"
+                                      style="background-color: @bill.Color"></span>
+
+                                <span class="archived-bill-name">
+                                    <strong>@bill.Name</strong>
+                                    <small>
+                                        Due @bill.DueDate.ToString("MMM d, yyyy h:mm tt")
+                                    </small>
+                                </span>
+
+                                <button class="bill-action edit-bill-action"
+                                        type="button"
+                                        @onclick="() => BeginEditBill(bill)">
+                                    Edit
+                                </button>
+
+                                <button class="bill-action restore-bill-action"
+                                        type="button"
+                                        @onclick="() => RestoreBill(bill.Id)">
+                                    Restore
+                                </button>
+
+                                <button class="bill-action delete-bill-action"
+                                        type="button"
+                                        @onclick="() => DeleteArchivedBill(bill.Id)">
+                                    Delete
+                                </button>
+                            }
                         </div>
                     }
                 </section>
@@ -416,6 +480,24 @@
             }
     }
 	<!-- end of past due styles -->
+
+    <!-- start of bill color styling -->
+    .bill-color-input {
+        width: 3rem;
+        height: 2.5rem;
+        padding: 0.15rem;
+        border: 1px solid #aeb9c7;
+        border-radius: 0.35rem;
+        background: #fff;
+        cursor: pointer;
+    }
+
+    .bill-edit-fields .bill-color-input {
+        width: 3rem;
+        min-width: 3rem;
+    }
+    <!-- end of bill color styling -->
+
     .bill-select-button {
         display: flex;
         flex: 1;
@@ -466,13 +548,42 @@
         color: #707a84;
     }
 
+    <!--Editing bill fields-->
     .edit-bill-fields {
-        display: grid;
         grid-template-columns: minmax(0, 1fr) auto auto;
         align-items: center;
-        gap: 0.6rem;
-        width: 100%;
     }
+
+        .edit-bill-fields > .bill-color-input {
+            grid-column: 1;
+            grid-row: 2;
+            justify-self: start;
+        }
+
+        .edit-bill-fields > .bill-actions {
+            grid-column: 1;
+            grid-row: 3;
+            align-self: start;
+            margin-top: 0.3rem;
+        }
+
+    @@media (max-width: 700px) {
+        .edit-bill-fields {
+            grid-template-columns: 1fr;
+        }
+
+            .edit-bill-fields > .bill-color-input {
+                grid-column: 1;
+                grid-row: auto;
+            }
+
+            .edit-bill-fields > .bill-actions {
+                grid-column: 1;
+                grid-row: auto;
+                margin-top: 0.35rem;
+            }
+    }
+    <!--End of editing bill fields-->
 
     .bill-edit-input {
         min-width: 0;
@@ -927,6 +1038,8 @@
     private string addBillError = string.Empty;
     private int nextBillColorIndex;
     private bool billsLoaded;
+    private string newBillColor = "#1473dc";
+    private string editingBillColor = "#1473dc";
 
     private static readonly string[] BillColors =
     [
@@ -944,6 +1057,7 @@
         newBillName = string.Empty;
         newBillDate = DateTime.Today;
         newBillTime = new TimeOnly(23, 59);
+        newBillColor = "#1473dc";
         addBillError = string.Empty;
         showAddBillForm = true;
     }
@@ -965,10 +1079,12 @@
         }
 
         var dueDate = newBillDate.Date.Add(newBillTime.ToTimeSpan());
-        var color = BillColors[nextBillColorIndex % BillColors.Length];
-        
-        nextBillColorIndex++;
+        //For color dot on bill
+        var color = string.IsNullOrWhiteSpace(newBillColor)
+            ? "#1473dc"
+            : newBillColor;
 
+        //Bill constructor
         billItems.Add(new Bill(
             billName,
             dueDate,
@@ -1000,11 +1116,15 @@
         editingBillName = bill.Name;
         editingBillDate = bill.DueDate.Date;
         editingBillTime = TimeOnly.FromDateTime(bill.DueDate);
+        editingBillColor = bill.Color;
     }
 
+    //Saves selected color for bill
     private async Task SaveBill(Guid billId)
     {
-        var bill = billItems.FirstOrDefault(item => item.Id == billId);
+        var bill = billItems
+			.Concat(archivedBillItems) //allows archived bills to be edited as well
+            .FirstOrDefault(item => item.Id == billId);
 
         if (bill is null || string.IsNullOrWhiteSpace(editingBillName))
         {
@@ -1014,6 +1134,9 @@
         bill.Name = editingBillName.Trim();
         bill.DueDate = editingBillDate.Date.Add(editingBillTime.ToTimeSpan());
         bill.DueTime = $"Due at {bill.DueDate:h:mm tt}";
+        bill.Color = string.IsNullOrWhiteSpace(editingBillColor)
+            ? "#1473dc"
+            : editingBillColor;
 
         CancelEditBill();
         SelectDate(bill.DueDate);
@@ -1025,6 +1148,7 @@
     {
         editingBillId = null;
         editingBillName = string.Empty;
+        editingBillColor = "#1473dc";
     }
 
     private async Task DeleteBill(Guid billId)
