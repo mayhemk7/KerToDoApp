@@ -68,6 +68,87 @@
         <aside class="upcoming-panel">
             <h2>Upcoming due dates</h2>
 
+            @if (PastDueBills.Any())
+            {
+                <section class="past-due-panel" aria-labelledby="past-due-title">
+                    <h2 id="past-due-title">Past due bills</h2>
+
+                    @foreach (var bill in PastDueBills)
+                    {
+                        <div class="past-due-bill">
+                            @if (editingBillId == bill.Id)
+                            {
+                                <div class="edit-bill-fields">
+                                    <input class="bill-edit-input"
+                                           @bind="editingBillName"
+                                           aria-label="Edit past due bill name" />
+
+                                    <input class="bill-edit-input"
+                                           type="date"
+                                           @bind="editingBillDate"
+                                           aria-label="Edit past due bill date" />
+
+                                    <input class="bill-edit-input"
+                                           type="time"
+                                           @bind="editingBillTime"
+                                           aria-label="Edit past due bill time" />
+
+                                    <div class="bill-actions">
+                                        <button class="bill-action save-bill-action"
+                                                type="button"
+                                                @onclick="() => SaveBill(bill.Id)">
+                                            Save
+                                        </button>
+
+                                        <button class="bill-action paid-bill-action"
+                                                type="button"
+                                                @onclick="() => MarkBillPaid(bill.Id)">
+                                            Mark paid
+                                        </button>
+
+                                        <button class="bill-action cancel-bill-action"
+                                                type="button"
+                                                @onclick="CancelEditBill">
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <button class="bill-select-button"
+                                        type="button"
+                                        @onclick="() => SelectDate(bill.DueDate)">
+                                    <span class="bill-dot" style="background-color: @bill.Color"></span>
+
+                                    <span>
+                                        <strong>@bill.Name</strong>
+                                        <small>
+                                            Due @bill.DueDate.ToString("MMM d, yyyy h:mm tt")
+                                        </small>
+                                    </span>
+                                </button>
+
+                                <div class="bill-actions">
+                                    <button class="bill-action edit-bill-action"
+                                            type="button"
+                                            @onclick="() => BeginEditBill(bill)">
+                                        Edit
+                                    </button>
+
+                                    <button class="bill-action paid-bill-action"
+                                            type="button"
+                                            @onclick="() => MarkBillPaid(bill.Id)">
+                                        Mark paid
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+
+
             @if (!UpcomingBills.Any())
             {
                 <p class="empty-message">No upcoming bills.</p>
@@ -281,6 +362,60 @@
 </div>
 
 <style>
+    <!-- start past due styles -->
+    .past-due-panel {
+        margin-bottom: 1.25rem;
+        padding: 1rem;
+        border: 1px solid #efb4b4;
+        border-radius: 0.6rem;
+        background: #fff7f7;
+    }
+
+    .past-due-panel h2 {
+        margin: 0 0 1rem;
+        color: #b3261e;
+        font-size: 1.45rem;
+    }
+
+    .past-due-bill {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.8rem;
+        width: 100%;
+        margin-bottom: 0.8rem;
+        padding: 0.9rem;
+        border: 1px solid #efb4b4;
+        border-radius: 0.55rem;
+        background: #fff;
+        color: #141c2d;
+    }
+
+        .past-due-bill:last-child {
+            margin-bottom: 0;
+        }
+
+        .past-due-bill .bill-select-button:hover {
+            color: #b3261e;
+        }
+
+    .paid-bill-action {
+        color: #238636;
+    }
+
+        .paid-bill-action:hover {
+            text-decoration: underline;
+        }
+
+    @@media (max-width: 700px) {
+        .past-due-bill {
+            flex-direction: column;
+        }
+
+            .past-due-bill .bill-actions {
+                width: 100%;
+            }
+    }
+	<!-- end of past due styles -->
     .bill-select-button {
         display: flex;
         flex: 1;
@@ -949,10 +1084,15 @@
 
     private readonly List<Bill> billItems = new();
 
+    private IEnumerable<Bill> PastDueBills =>
+    billItems
+        .Where(bill => bill.DueDate < DateTime.Now)
+        .OrderBy(bill => bill.DueDate);
+
     private IEnumerable<Bill> UpcomingBills =>
-        billItems
-            .Where(bill => bill.DueDate.Date >= DateTime.Today)
-            .OrderBy(bill => bill.DueDate);
+    billItems
+        .Where(bill => bill.DueDate >= DateTime.Now)
+        .OrderBy(bill => bill.DueDate);
 
     private IEnumerable<Bill> SelectedDayBills =>
         GetBillsForDate(SelectedDate);
@@ -1110,6 +1250,25 @@
             "localStorage.setItem",
             BillsStorageKey,
             json);
+    }
+    private async Task MarkBillPaid(Guid billId)
+    {
+        var bill = billItems.FirstOrDefault(item => item.Id == billId);
+
+        if (bill is null)
+        {
+            return;
+        }
+
+        billItems.Remove(bill);
+        archivedBillItems.Add(bill);
+
+        if (editingBillId == billId)
+        {
+            CancelEditBill();
+        }
+
+        await SaveBillsAsync();
     }
     //end of persistence method
 }
