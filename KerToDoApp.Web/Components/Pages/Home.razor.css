@@ -1,0 +1,102 @@
+﻿.playground {
+    max-width: 1100px;
+    margin-top: 32px;
+    padding-bottom: 48px;
+}
+
+    .playground h2 {
+        font-weight: 700;
+        letter-spacing: -0.8px;
+        color: #172033;
+    }
+
+.subtitle {
+    color: #64748b;
+    margin-bottom: 24px;
+}
+
+.panel {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 24px;
+    margin-bottom: 20px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.04);
+}
+
+    .panel h4 {
+        font-size: 18px;
+        font-weight: 600;
+        margin-bottom: 20px;
+        color: #1e293b;
+    }
+
+    .panel label {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+        margin-bottom: 8px;
+    }
+
+.form-control,
+.form-select {
+    border-radius: 8px;
+    padding: 12px;
+}
+
+textarea {
+    resize: vertical;
+}
+
+.output {
+    background: #0f172a;
+    color: #e2e8f0;
+    padding: 22px;
+    border-radius: 10px;
+    min-height: 180px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: Consolas, monospace;
+    line-height: 1.7;
+}
+
+.metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+}
+
+    .metrics > div {
+        background: #f1f5f9;
+        border-radius: 10px;
+        padding: 18px;
+    }
+
+    .metrics strong {
+        color: #64748b;
+        font-size: 13px;
+    }
+
+    .metrics p {
+        color: #2563eb;
+        font-size: 26px;
+        font-weight: 700;
+        margin: 8px 0 0;
+    }
+
+.btn-primary {
+    background: #2563eb;
+    border-color: #2563eb;
+    border-radius: 8px;
+    padding: 10px 20px;
+}
+
+@media (max-width: 768px) {
+    .metrics {
+        grid-template-columns: 1fr;
+    }
+
+    .panel {
+        padding: 16px;
+    }
+}

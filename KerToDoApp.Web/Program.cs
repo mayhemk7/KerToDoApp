@@ -1,5 +1,6 @@
 using KerToDoApp.Web;
 using KerToDoApp.Web.Components;
+using KerToDoApp.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,6 +12,17 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddOutputCache();
+// Local LLM inference service
+builder.Services.AddHttpClient<OllamaService>(client =>
+{
+    client.BaseAddress =
+        new Uri("http://localhost:11434/");
+
+    client.Timeout = TimeSpan.FromMinutes(10);
+});
+
+// Local model import service
+builder.Services.AddScoped<ModelImportService>();
 
 builder.Services.AddHttpClient<WeatherApiClient>(client =>
     {

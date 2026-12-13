@@ -1,7 +1,324 @@
 ﻿@page "/"
+@rendermode InteractiveServer
+
+@using KerToDoApp.Web.Services
+@using KerToDoApp.Web.Models
+@using Microsoft.AspNetCore.Components.Forms
+
+@inject OllamaService Ollama
+@inject ModelImportService ModelImporter
+@inject IWebHostEnvironment Environment
 
 <PageTitle>Home</PageTitle>
 
 <h1>Hello, world!</h1>
 
-Welcome to your new app.
+<p>Welcome to your new app.</p>
+
+@if (Environment.IsDevelopment())
+{
+    <div class="playground">
+
+        <h2>LLM Playground</h2>
+
+        <p class="subtitle">
+            Load, configure and experiment with local AI models.
+        </p>
+
+        <section class="panel">
+
+            <h4>Model Management</h4>
+
+            <label>Upload GGUF Model</label>
+
+            <InputFile OnChange="UploadModel"
+                       accept=".gguf"
+                       disabled="@isBusy"
+                       class="form-control" />
+
+            <label class="mt-3">Select Model</label>
+
+            <select class="form-select"
+                    @bind="selectedModel"
+                    disabled="@isBusy">
+
+                <option value="">Select a model</option>
+
+                @foreach (var model in models)
+                {
+                    <option value="@model">@model</option>
+                }
+
+            </select>
+
+            <button class="btn btn-outline-secondary mt-3"
+                    @onclick="RefreshModels"
+                    disabled="@isBusy">
+
+                Refresh Models
+
+            </button>
+
+        </section>
+
+        <section class="panel">
+
+            <h4>Model Configuration</h4>
+
+            <label>System Prompt</label>
+
+            <textarea class="form-control"
+                      rows="3"
+                      @bind="systemPrompt">
+                </textarea>
+
+            <label class="mt-3">
+                Temperature: @temperature
+            </label>
+
+            <input type="range"
+                   class="form-range"
+                   min="0"
+                   max="2"
+                   step="0.1"
+                   @bind="temperature"
+                   @bind:event="oninput" />
+
+            <label>Maximum Tokens</label>
+
+            <input type="number"
+                   class="form-control"
+                   min="1"
+                   max="4096"
+                   @bind="maxTokens" />
+
+        </section>
+
+        <section class="panel">
+
+            <h4>Prompt</h4>
+
+            <textarea class="form-control"
+                      rows="5"
+                      placeholder="Enter your prompt..."
+                      @bind="prompt">
+                </textarea>
+
+            <div class="mt-3">
+
+                <button class="btn btn-primary"
+                        @onclick="RunInference"
+                        disabled="@isBusy">
+
+                    @(isBusy ? "Processing..." : "Run Inference")
+
+                </button>
+
+                <button class="btn btn-outline-secondary ms-2"
+                        @onclick="ClearOutput"
+                        disabled="@isBusy">
+
+                    Clear
+
+                </button>
+
+            </div>
+
+        </section>
+
+        @if (!string.IsNullOrWhiteSpace(status))
+        {
+            <div class="alert alert-info" role="status">
+                @status
+            </div>
+        }
+
+        <section class="panel">
+
+            <h4>Model Output</h4>
+
+            <div class="output">
+                @(result?.Response ?? "Awaiting inference...")
+            </div>
+
+        </section>
+
+        @if (result is not null)
+        {
+            <section class="panel">
+
+                <h4>Performance Metrics</h4>
+
+                <div class="metrics">
+
+                    <div>
+                        <strong>Response Time</strong>
+
+                        <p>
+                            @result.ResponseTimeSeconds.ToString("F2") s
+                        </p>
+                    </div>
+
+                    <div>
+                        <strong>Generated Tokens</strong>
+
+                        <p>@result.TokenCount</p>
+                    </div>
+
+                    <div>
+                        <strong>Tokens / Second</strong>
+
+                        <p>
+                            @result.TokensPerSecond.ToString("F2")
+                        </p>
+                    </div>
+
+                </div>
+
+            </section>
+        }
+
+    </div>
+}
+
+@code {
+    private List<string> models = new();
+
+    private string selectedModel = "";
+
+    private string prompt = "";
+
+    private string systemPrompt =
+        "You are a helpful AI assistant.";
+
+    private double temperature = 0.7;
+
+    private int maxTokens = 512;
+
+    private bool isBusy;
+
+    private string status = "";
+
+    private LlmResponse? result;
+
+    protected override async Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (firstRender && Environment.IsDevelopment())
+        {
+            await RefreshModels();
+            StateHasChanged();
+        }
+    }
+
+    private async Task RefreshModels()
+    {
+        try
+        {
+            isBusy = true;
+
+            models = await Ollama.GetModelsAsync();
+
+            if (!models.Contains(selectedModel))
+            {
+                selectedModel =
+                    models.FirstOrDefault() ?? "";
+            }
+
+            status = $"{models.Count} models available.";
+        }
+        catch (Exception ex)
+        {
+            status = $"Unable to connect to Ollama: {ex.Message}";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task UploadModel(
+        InputFileChangeEventArgs e)
+    {
+        try
+        {
+            isBusy = true;
+
+            status = "Uploading and importing model...";
+
+            var modelName =
+                await ModelImporter.ImportModelAsync(e.File);
+
+            models = await Ollama.GetModelsAsync();
+
+            selectedModel = models.FirstOrDefault(
+                name => name == modelName ||
+                    name == $"{modelName}:latest")
+                ?? "";
+
+            status = $"Successfully imported {modelName}.";
+        }
+        catch (Exception ex)
+        {
+            status = $"Upload failed: {ex.Message}";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task RunInference()
+    {
+        if (string.IsNullOrWhiteSpace(selectedModel))
+        {
+            status = "Please select a model.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(prompt))
+        {
+            status = "Please enter a prompt.";
+            return;
+        }
+
+        if (maxTokens < 1 || maxTokens > 4096)
+        {
+            status = "Maximum tokens must be between 1 and 4096.";
+            return;
+        }
+
+        try
+        {
+            isBusy = true;
+
+            result = null;
+
+            status = "Generating response...";
+
+            result = await Ollama.GenerateAsync(
+                selectedModel,
+                prompt,
+                systemPrompt,
+                temperature,
+                maxTokens);
+
+            status = "Inference completed.";
+        }
+        catch (Exception ex)
+        {
+            status = $"Inference failed: {ex.Message}";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private void ClearOutput()
+    {
+        prompt = "";
+        result = null;
+        status = "";
+    }
+}
